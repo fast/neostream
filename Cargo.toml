@@ -1,0 +1,10 @@
+[package]
+name = "neostream"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Pull-based asynchronous streams with bounded concurrency"
+publish = false
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

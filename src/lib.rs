@@ -1,0 +1,89 @@
+#![doc = include_str!("../README.md")]
+#![deny(missing_docs)]
+
+use std::ops::DerefMut;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+mod buffer;
+pub use buffer::FutureSet;
+
+mod combinators;
+pub use combinators::{StreamExt, TryStreamExt};
+
+mod generator;
+pub use generator::{Sender, stream, try_stream};
+
+mod sources;
+pub use sources::{Iter, iter, once, poll_fn};
+
+/// An asynchronous sequence driven by its consumer.
+///
+/// A stream may borrow data, run on a single thread, or require pinning.
+/// No executor or background task is implied.
+#[must_use = "a stream must be polled to produce items"]
+pub trait Stream {
+    /// The value delivered on a successful pull.
+    type Item;
+
+    /// Returns one item, the end of the sequence (`Ready(None)`), or `Pending`.
+    ///
+    /// Before returning `Pending`, arrange to wake the latest caller when
+    /// progress becomes possible. Consumers must stop at the first `None`
+    /// unless the implementation explicitly supports resumption.
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>>;
+
+    /// Bounds the number of items still to be delivered, including buffered items.
+    /// An absent upper bound means it is unknown or exceeds `usize::MAX`.
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (0, None)
+    }
+}
+
+impl<P> Stream for Pin<P>
+where
+    P: DerefMut + Unpin,
+    P::Target: Stream,
+{
+    type Item = <P::Target as Stream>::Item;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.get_mut().as_mut().poll_next(cx)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.as_ref().get_ref().size_hint()
+    }
+}
+
+impl<S: Stream + Unpin + ?Sized> Stream for &mut S {
+    type Item = S::Item;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Pin::new(&mut **self.get_mut()).poll_next(cx)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (**self).size_hint()
+    }
+}
+
+/// A type-erased stream that can move between threads.
+pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
+
+// Only the first field is structurally pinned. An adapter can freely replace
+// its bookkeeping without requiring callbacks or buffered values to be Unpin.
+struct Adapt<S, A>(S, A);
+
+impl<S: Unpin, A> Unpin for Adapt<S, A> {}
+
+impl<S, A> Adapt<S, A> {
+    fn project(self: Pin<&mut Self>) -> (Pin<&mut S>, &mut A) {
+        // SAFETY: the fields are disjoint. The private wrapper never moves the
+        // first field once pinned, and drops it in place even on cancellation.
+        unsafe {
+            let Self(source, state) = self.get_unchecked_mut();
+            (Pin::new_unchecked(source), state)
+        }
+    }
+}

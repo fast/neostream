@@ -20,18 +20,29 @@ use std::task::ready;
 
 use crate::Stream;
 
-/// Pulls one item from the iterator per poll, without collecting it.
-pub fn iter<I: IntoIterator>(items: I) -> Iter<I::IntoIter> {
-    Iter(items.into_iter())
+/// Yields `item` exactly once.
+///
+/// If `item` is a future, the stream yields the future itself. Use
+/// [`from_future`] to wait for its output.
+pub fn once<T>(item: T) -> impl Stream<Item = T> + Unpin {
+    from_iter(std::iter::once(item))
 }
 
-/// A stream over an iterator, created by [`iter`].
-#[must_use = "the iterator advances only when the stream is polled"]
-pub struct Iter<I>(I);
+/// Pulls one item per poll from an [`IntoIterator`].
+///
+/// Items are yielded unchanged, including futures. Use
+/// [`buffered`](crate::StreamExt::buffered) to run a stream of futures.
+pub fn from_iter<I: Iterator>(
+    items: impl IntoIterator<IntoIter = I>,
+) -> impl Stream<Item = I::Item> + Unpin {
+    FromIter(items.into_iter())
+}
 
-impl<I> Unpin for Iter<I> {}
+struct FromIter<I>(I);
 
-impl<I: Iterator> Stream for Iter<I> {
+impl<I> Unpin for FromIter<I> {}
+
+impl<I: Iterator> Stream for FromIter<I> {
     type Item = I::Item;
 
     fn poll_next(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
@@ -43,21 +54,23 @@ impl<I: Iterator> Stream for Iter<I> {
     }
 }
 
-/// Awaits one future and yields its output exactly once.
-pub fn once<F: Future>(future: F) -> impl Stream<Item = F::Output> {
-    Once(Some(Cell::new(future)))
+/// Polls `future` on demand and yields its output exactly once.
+///
+/// Dropping the stream before completion drops the pending future.
+pub fn from_future<F: Future>(future: F) -> impl Stream<Item = F::Output> {
+    FromFuture(Some(Cell::new(future)))
 }
 
 // A suspended future can hold mutable borrows into itself. Inspecting an
 // enclosing stream (e.g. size_hint) must not freeze that state through a
 // shared reference. See rust-lang/rust#137750.
-struct Once<F>(Option<Cell<F>>);
+struct FromFuture<F>(Option<Cell<F>>);
 
 // SAFETY: shared access only observes the Option discriminant. The private
 // cell is accessed exclusively through a pinned mutable borrow in poll_next.
-unsafe impl<F: Sync> Sync for Once<F> {}
+unsafe impl<F: Sync> Sync for FromFuture<F> {}
 
-impl<F: Future> Stream for Once<F> {
+impl<F: Future> Stream for FromFuture<F> {
     type Item = F::Output;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {

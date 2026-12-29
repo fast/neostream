@@ -24,12 +24,12 @@ use std::task::ready;
 
 use neostream::Stream as _;
 use neostream::TryStreamExt as _;
-use neostream::iter;
+use neostream::from_iter;
 use neostream::poll_fn;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), &'static str> {
-    let mut batches = pin!(iter([
+    let mut batches = pin!(from_iter([
         Ok(&[10, 11, 12][..]),
         Ok(&[13, 14, 15][..]),
         Err("third batch unavailable"),

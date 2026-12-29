@@ -28,8 +28,8 @@ pub use self::combinators::StreamExt;
 pub use self::combinators::TryStreamExt;
 
 mod sources;
-pub use self::sources::Iter;
-pub use self::sources::iter;
+pub use self::sources::from_future;
+pub use self::sources::from_iter;
 pub use self::sources::once;
 pub use self::sources::poll_fn;
 

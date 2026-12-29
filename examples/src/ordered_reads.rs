@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use neostream::StreamExt as _;
 use neostream::TryStreamExt as _;
-use neostream::iter;
+use neostream::from_iter;
 use tokio::fs;
 
 #[tokio::main(flavor = "current_thread")]
@@ -34,7 +34,7 @@ async fn main() -> io::Result<()> {
         paths = vec!["README.md".into(), "Cargo.toml".into()];
     }
 
-    let mut counts = iter(paths).map(line_count).buffered(4);
+    let mut counts = from_iter(paths).map(line_count).buffered(4);
 
     while let Some((path, lines)) = counts.try_next().await? {
         println!("{lines:>8} {}", path.display());

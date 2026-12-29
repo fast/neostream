@@ -3,18 +3,20 @@
 A pull-based asynchronous stream library for Rust 1.85 and later. It uses the standard library, runs on the caller's executor, and has no crate dependencies.
 
 ```rust
-use neostream::{StreamExt, TryStreamExt, iter};
+use neostream::{StreamExt, TryStreamExt, from_iter};
 
 async fn expand(input: &[Result<u32, &'static str>]) -> Result<Vec<u32>, &'static str> {
-    iter(input.iter().copied())
+    from_iter(input.iter().copied())
         .try_filter_map(|n| Ok((n > 0).then_some(n)))
-        .try_flat_map(|n| iter(0..n).map(Ok))
+        .try_flat_map(|n| from_iter(0..n).map(Ok))
         .try_collect()
         .await
 }
 ```
 
 ## Choosing an operation
+
+Use `once(value)` for a single item and `from_iter(items)` for a sequence. Both yield each item unchanged. If `job` is a future, `once(job)` and `from_iter([job])` yield the future itself. Use `from_future(job)` to poll it on demand and yield its output.
 
 - Use `map`, `filter_map`, `and_then`, or `try_filter_map` for synchronous work. Use `then` for sequential asynchronous work.
 - Use `flat_map` or `try_flat_map` to drain each inner stream before reading the next input. A transformation can pass an error through and still yield later items. `try_collect` stops at the first observed error and drops the stream it owns.
@@ -23,12 +25,12 @@ async fn expand(input: &[Result<u32, &'static str>]) -> Result<Vec<u32>, &'stati
 ## Bounded concurrency
 
 ```rust
-use neostream::{StreamExt, TryStreamExt, iter};
+use neostream::{StreamExt, TryStreamExt, from_iter};
 
 async fn read_ordered<T, E>(
     jobs: impl IntoIterator<Item = impl Future<Output = Result<T, E>>>,
 ) -> Result<Vec<T>, E> {
-    iter(jobs).buffered(8).try_collect().await
+    from_iter(jobs).buffered(8).try_collect().await
 }
 ```
 

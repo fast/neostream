@@ -20,13 +20,13 @@
 //! three slots, so E waits for B even though the total is only 6 MiB.
 
 use neostream::StreamExt as _;
-use neostream::iter;
+use neostream::from_iter;
 use tokio::task;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let blocks = [("A", 6), ("B", 4), ("C", 1), ("D", 1), ("E", 1)];
-    let requests = iter(blocks).map(|(id, mib)| {
+    let requests = from_iter(blocks).map(|(id, mib)| {
         let read = async move {
             println!("start {id} ({mib} MiB)");
             task::yield_now().await;

@@ -28,9 +28,9 @@ use std::task::Waker;
 
 use neostream::FutureSet;
 use neostream::Stream;
-use neostream::StreamExt;
-use neostream::TryStreamExt;
-use neostream::iter;
+use neostream::StreamExt as _;
+use neostream::TryStreamExt as _;
+use neostream::from_iter;
 
 fn pull<S: Stream + Unpin>(stream: &mut S) -> Poll<Option<S::Item>> {
     Pin::new(stream).poll_next(&mut Context::from_waker(Waker::noop()))
@@ -50,7 +50,7 @@ fn every_slot_starts_before_first_delivery_and_ready_outputs_stay_bounded() {
 
     let started = &Cell::new(0);
     let jobs = || {
-        iter((0..100).map(|id| async move {
+        from_iter((0..100).map(|id| async move {
             started.set(started.get() + 1);
             id
         }))
@@ -64,7 +64,7 @@ fn every_slot_starts_before_first_delivery_and_ready_outputs_stay_bounded() {
 fn first_ready_item_does_not_delay_starting_pending_work() {
     let started = Cell::new(0);
     let jobs = || {
-        iter([true, false]).map(|done| {
+        from_iter([true, false]).map(|done| {
             let started = &started;
             poll_fn(move |_| {
                 started.set(started.get() + 1);
@@ -85,7 +85,7 @@ fn first_ready_item_does_not_delay_starting_pending_work() {
 fn ordered_output_keeps_its_weight_while_the_head_is_pending() {
     let head = Cell::new(None);
     let admitted = Cell::new(0);
-    let mut output = iter([2, 2, 10, 1])
+    let mut output = from_iter([2, 2, 10, 1])
         .map(|weight| {
             let id = admitted.replace(admitted.get() + 1);
             let head = &head;
@@ -173,7 +173,7 @@ fn a_refilled_set_ignores_retired_wakers_and_wakes_the_current_consumer() {
 #[test]
 fn an_unordered_window_drains_siblings_without_spinning_on_self_wakes() {
     let polls = Cell::new(0);
-    let mut output = iter([false, true])
+    let mut output = from_iter([false, true])
         .map(|immediate| {
             let polls = &polls;
             (
@@ -234,7 +234,7 @@ fn source_errors_bypass_ordered_work_and_collect_cancels_it() {
     assert_eq!(Arc::strong_count(&marker), 1);
 
     let mut output =
-        iter([Ok(ready(Ok(1))), Err("input"), Ok(ready(Err("child")))]).try_buffered(2);
+        from_iter([Ok(ready(Ok(1))), Err("input"), Ok(ready(Err("child")))]).try_buffered(2);
     assert_eq!(pull(&mut output), Poll::Ready(Some(Err("input"))));
     assert_eq!(pull(&mut output), Poll::Ready(Some(Ok(1))));
     assert_eq!(pull(&mut output), Poll::Ready(Some(Err("child"))));
@@ -248,7 +248,7 @@ fn borrowed_reads_can_run_on_a_worker() {
             let read = async move { data.get(offset).copied().ok_or("invalid offset") };
             (read, 1)
         });
-        iter(reads).buffer_by_ordered(2, 3).try_collect().await
+        from_iter(reads).buffer_by_ordered(2, 3).try_collect().await
     }
 
     let data = vec![10, 20, 30];

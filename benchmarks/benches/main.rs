@@ -20,7 +20,7 @@ use std::time::Instant;
 use clap::Parser;
 use neostream::Stream;
 use neostream::StreamExt as _;
-use neostream::iter;
+use neostream::from_iter;
 use tokio::runtime::Builder;
 use tokio::task;
 
@@ -50,7 +50,7 @@ struct Options {
 }
 
 fn reads() -> impl Stream<Item = usize> + Unpin {
-    iter(0..black_box(BLOCKS))
+    from_iter(0..black_box(BLOCKS))
         .map(|id| async move {
             if id % 4 == 1 {
                 task::yield_now().await;

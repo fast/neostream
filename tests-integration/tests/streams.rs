@@ -18,10 +18,11 @@ use std::task::Context;
 use std::task::Poll;
 use std::task::Waker;
 
-use neostream::Stream;
-use neostream::StreamExt;
-use neostream::TryStreamExt;
-use neostream::iter;
+use neostream::Stream as _;
+use neostream::StreamExt as _;
+use neostream::TryStreamExt as _;
+use neostream::from_future;
+use neostream::from_iter;
 use neostream::once;
 use neostream::poll_fn;
 
@@ -33,14 +34,33 @@ fn finish<F: Future>(future: F) -> F::Output {
 }
 
 #[test]
+fn pulling_future_items_leaves_them_unpolled() {
+    let started = Cell::new(0);
+    let job = || async {
+        started.set(started.get() + 1);
+        started.get()
+    };
+    let mut single = once(job());
+    let mut batch = from_iter([job()]);
+    let first = finish(single.next()).unwrap();
+    let second = finish(batch.next()).unwrap();
+    let mut output = pin!(from_future(first));
+
+    assert_eq!(started.get(), 0);
+    assert_eq!(finish(output.next()), Some(1));
+    assert_eq!(finish(output.next()), None);
+    assert_eq!(finish(second), 2);
+}
+
+#[test]
 fn inner_stream_survives_a_cancelled_pull_and_both_kinds_of_error() {
     let expanded = Cell::new(0);
     let mut output = pin!(
-        iter([Ok(0), Ok(1), Err("outer"), Ok(2)])
+        from_iter([Ok(0), Ok(1), Err("outer"), Ok(2)])
             .try_filter_map(|n| Ok((n != 0).then_some(n)))
             .try_flat_map(|n| {
                 expanded.set(expanded.get() + 1);
-                iter([Ok(n), Err("inner"), Ok(n * 10)]).then(|item| async move {
+                from_iter([Ok(n), Err("inner"), Ok(n * 10)]).then(|item| async move {
                     let mut pause = item.is_err();
                     std::future::poll_fn(|cx| {
                         if std::mem::take(&mut pause) {
@@ -101,7 +121,7 @@ fn chunks_preserve_partial_input_and_stop_after_the_tail() {
 fn borrowed_pipeline_stops_at_the_first_failure() {
     let calls = Cell::new(0);
     let data = [1, 2, 3];
-    let mut input = pin!(iter(&data).then(|value| async move { Ok(value) }));
+    let mut input = pin!(from_iter(&data).then(|value| async move { Ok(value) }));
     let output = (&mut input).and_then(|&value| {
         calls.set(calls.get() + 1);
         if value == 2 { Err("two") } else { Ok(value) }
@@ -114,8 +134,8 @@ fn borrowed_pipeline_stops_at_the_first_failure() {
 #[test]
 fn boxed_stream_keeps_borrowed_items_and_pins_a_non_unpin_source() {
     fn rows<'a>(input: &'a [u8]) -> neostream::BoxedStream<'a, &'a u8> {
-        once(async move { input })
-            .flat_map(iter)
+        from_future(async move { input })
+            .flat_map(from_iter)
             .filter(|&&n| n != 0)
             .boxed()
     }

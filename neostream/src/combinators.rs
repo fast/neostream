@@ -23,7 +23,7 @@ use crate::Adapt;
 use crate::BoxedStream;
 use crate::Stream;
 use crate::buffer::buffer;
-use crate::once;
+use crate::from_future;
 
 /// Operations on any [`Stream`].
 pub trait StreamExt: Stream + Sized {
@@ -62,7 +62,7 @@ pub trait StreamExt: Stream + Sized {
 
     /// Awaits one operation at a time, in input order.
     fn then<F: Future>(self, mut f: impl FnMut(Self::Item) -> F) -> impl Stream<Item = F::Output> {
-        self.flat_map(move |item| once(f(item)))
+        self.flat_map(move |item| from_future(f(item)))
     }
 
     /// Drains each inner stream before pulling another outer item.
@@ -212,11 +212,11 @@ pub trait TryStreamExt<T, E>: Stream<Item = Result<T, E>> + Sized {
     /// ```
     /// use neostream::StreamExt;
     /// use neostream::TryStreamExt;
-    /// use neostream::iter;
+    /// use neostream::from_iter;
     ///
     /// # async fn example() {
-    /// let values = iter([Ok(2), Err("bad batch"), Ok(1)])
-    ///     .try_flat_map(|n| iter(0..n).map(Ok))
+    /// let values = from_iter([Ok(2), Err("bad batch"), Ok(1)])
+    ///     .try_flat_map(|n| from_iter(0..n).map(Ok))
     ///     .collect::<Vec<_>>()
     ///     .await;
     /// assert_eq!(values, [Ok(0), Ok(1), Err("bad batch"), Ok(0)]);

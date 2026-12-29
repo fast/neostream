@@ -20,7 +20,7 @@
 
 use neostream::StreamExt as _;
 use neostream::TryStreamExt as _;
-use neostream::iter;
+use neostream::from_iter;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -30,8 +30,8 @@ async fn main() {
         Ok("latency_ms=7"),
     ];
 
-    let mut latencies = iter(pages)
-        .try_flat_map(|page| iter(page.lines()).map(Ok))
+    let mut latencies = from_iter(pages)
+        .try_flat_map(|page| from_iter(page.lines()).map(Ok))
         .try_filter_map(|line| {
             let (name, value) = line.split_once('=').ok_or("malformed sample")?;
             Ok((name == "latency_ms").then_some(value))

@@ -36,7 +36,7 @@ async fn main() {
             let (name, value) = line.split_once('=').ok_or("malformed sample")?;
             Ok((name == "latency_ms").then_some(value))
         })
-        .and_then(|value| value.parse::<u64>().map_err(|_| "invalid latency"));
+        .try_map(|value| value.parse::<u64>().map_err(|_| "invalid latency"));
 
     while let Some(sample) = latencies.next().await {
         match sample {

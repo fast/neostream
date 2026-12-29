@@ -60,18 +60,20 @@ fn inner_stream_survives_a_cancelled_pull_and_both_kinds_of_error() {
             .try_filter_map(|n| Ok((n != 0).then_some(n)))
             .try_flat_map(|n| {
                 expanded.set(expanded.get() + 1);
-                from_iter([Ok(n), Err("inner"), Ok(n * 10)]).then(|item| async move {
-                    let mut pause = item.is_err();
-                    std::future::poll_fn(|cx| {
-                        if std::mem::take(&mut pause) {
-                            cx.waker().wake_by_ref();
-                            Poll::Pending
-                        } else {
-                            Poll::Ready(item)
-                        }
+                from_iter([Ok(n), Err("inner"), Ok(n * 10)])
+                    .map(|item| async move {
+                        let mut pause = item.is_err();
+                        std::future::poll_fn(|cx| {
+                            if std::mem::take(&mut pause) {
+                                cx.waker().wake_by_ref();
+                                Poll::Pending
+                            } else {
+                                Poll::Ready(item)
+                            }
+                        })
+                        .await
                     })
-                    .await
-                })
+                    .flat_map(from_future)
             })
             .take(5)
     );
@@ -121,8 +123,8 @@ fn chunks_preserve_partial_input_and_stop_after_the_tail() {
 fn borrowed_pipeline_stops_at_the_first_failure() {
     let calls = Cell::new(0);
     let data = [1, 2, 3];
-    let mut input = pin!(from_iter(&data).then(|value| async move { Ok(value) }));
-    let output = (&mut input).and_then(|&value| {
+    let mut input = pin!(from_iter(&data).flat_map(|value| from_future(async move { Ok(value) })));
+    let output = (&mut input).try_map(|&value| {
         calls.set(calls.get() + 1);
         if value == 2 { Err("two") } else { Ok(value) }
     });

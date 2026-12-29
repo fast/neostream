@@ -14,7 +14,7 @@
 
 //! How do I read files concurrently and print line counts in argument order?
 //!
-//! `buffered(4)` polls up to four reads concurrently and delivers results in
+//! `buffer_ordered(4)` polls up to four reads concurrently and delivers results in
 //! path order. If a read fails, the loop prints the counts for earlier files
 //! and `?` stops it before any later results are printed.
 
@@ -34,7 +34,7 @@ async fn main() -> io::Result<()> {
         paths = vec!["README.md".into(), "Cargo.toml".into()];
     }
 
-    let mut counts = from_iter(paths).map(line_count).buffered(4);
+    let mut counts = from_iter(paths).map(line_count).buffer_ordered(4);
 
     while let Some((path, lines)) = counts.try_next().await? {
         println!("{lines:>8} {}", path.display());

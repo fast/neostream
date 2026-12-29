@@ -55,7 +55,7 @@ fn every_slot_starts_before_first_delivery_and_ready_outputs_stay_bounded() {
             id
         }))
     };
-    check(jobs().buffered(4), started);
+    check(jobs().buffer_ordered(4), started);
     started.set(0);
     check(jobs().buffer_unordered(4), started);
 }
@@ -76,7 +76,7 @@ fn first_ready_item_does_not_delay_starting_pending_work() {
             })
         })
     };
-    let mut results = jobs().map(Ok).try_buffered(2);
+    let mut results = jobs().map(Ok).try_buffer_ordered(2);
     assert_eq!(pull(&mut results), Poll::Ready(Some(Ok(1))));
     assert_eq!(started.get(), 2);
 }
@@ -102,7 +102,7 @@ fn ordered_output_keeps_its_weight_while_the_head_is_pending() {
                 weight,
             )
         })
-        .buffer_by_ordered(3, 4);
+        .buffer_ordered_with_budget(4, 3);
     assert_eq!(pull(&mut output), Poll::Pending);
     assert_eq!(pull(&mut output), Poll::Pending);
     assert_eq!(admitted.get(), 2);
@@ -189,7 +189,7 @@ fn an_unordered_window_drains_siblings_without_spinning_on_self_wakes() {
                 0,
             )
         })
-        .buffer_by_unordered(1, 2);
+        .buffer_unordered_with_budget(2, 1);
     let parent = Arc::new(Counter::default());
     let waker = Waker::from(parent.clone());
     let mut cx = Context::from_waker(&waker);
@@ -227,14 +227,14 @@ fn source_errors_bypass_ordered_work_and_collect_cancels_it() {
         }
         event
     });
-    let mut collect = pin!(input.try_buffered(2).try_collect::<Vec<_>>());
+    let mut collect = pin!(input.try_buffer_ordered(2).try_collect::<Vec<_>>());
     let mut cx = Context::from_waker(Waker::noop());
     assert_eq!(collect.as_mut().poll(&mut cx), Poll::Pending);
     assert_eq!(collect.as_mut().poll(&mut cx), Poll::Ready(Err("input")));
     assert_eq!(Arc::strong_count(&marker), 1);
 
     let mut output =
-        from_iter([Ok(ready(Ok(1))), Err("input"), Ok(ready(Err("child")))]).try_buffered(2);
+        from_iter([Ok(ready(Ok(1))), Err("input"), Ok(ready(Err("child")))]).try_buffer_ordered(2);
     assert_eq!(pull(&mut output), Poll::Ready(Some(Err("input"))));
     assert_eq!(pull(&mut output), Poll::Ready(Some(Ok(1))));
     assert_eq!(pull(&mut output), Poll::Ready(Some(Err("child"))));
@@ -248,7 +248,10 @@ fn borrowed_reads_can_run_on_a_worker() {
             let read = async move { data.get(offset).copied().ok_or("invalid offset") };
             (read, 1)
         });
-        from_iter(reads).buffer_by_ordered(2, 3).try_collect().await
+        from_iter(reads)
+            .buffer_ordered_with_budget(3, 2)
+            .try_collect()
+            .await
     }
 
     let data = vec![10, 20, 30];

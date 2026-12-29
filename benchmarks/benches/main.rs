@@ -57,7 +57,7 @@ fn reads() -> impl Stream<Item = usize> + Unpin {
             }
             id
         })
-        .buffered(8)
+        .buffer_ordered(8)
 }
 
 fn project(id: usize) -> Option<usize> {

@@ -272,8 +272,8 @@ impl Wake for Signal {
 
 pub(crate) fn buffer<S, F, M>(
     source: S,
-    concurrency: usize,
-    max_weight: usize,
+    max_items: usize,
+    weight_threshold: usize,
     ordered: bool,
     admit: M,
 ) -> impl Stream<Item = F::Output>
@@ -282,16 +282,16 @@ where
     F: Future,
     M: FnMut(S::Item) -> Result<(F, usize), F::Output>,
 {
-    assert!(concurrency > 0, "concurrency must be positive");
-    assert!(max_weight > 0, "weight limit must be positive");
+    assert!(max_items > 0, "max_items must be positive");
+    assert!(weight_threshold > 0, "weight_threshold must be positive");
     let mut tasks = FutureSet::new();
     tasks.ordered = ordered;
     Adapt(
         source.fuse(),
         Window {
             tasks,
-            concurrency,
-            max_weight,
+            max_items,
+            weight_threshold,
             admit,
         },
     )
@@ -299,8 +299,8 @@ where
 
 struct Window<F: Future, M> {
     tasks: FutureSet<F>,
-    concurrency: usize,
-    max_weight: usize,
+    max_items: usize,
+    weight_threshold: usize,
     admit: M,
 }
 
@@ -315,7 +315,7 @@ where
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let (mut source, window) = self.project();
         let tasks = &mut window.tasks;
-        while tasks.len() < window.concurrency && tasks.weight < window.max_weight {
+        while tasks.len() < window.max_items && tasks.weight < window.weight_threshold {
             match source.as_mut().poll_next(cx) {
                 Poll::Ready(Some(item)) => match (window.admit)(item) {
                     Ok((future, weight)) => tasks.insert(future, weight),

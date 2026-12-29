@@ -23,7 +23,6 @@ use crate::Adapt;
 use crate::BoxedStream;
 use crate::Stream;
 use crate::buffer::buffer;
-use crate::from_future;
 
 /// Operations on any [`Stream`].
 pub trait StreamExt: Stream + Sized {
@@ -60,12 +59,9 @@ pub trait StreamExt: Stream + Sized {
         Adapt(self, Transform::<_, true>(f))
     }
 
-    /// Awaits one operation at a time, in input order.
-    fn then<F: Future>(self, mut f: impl FnMut(Self::Item) -> F) -> impl Stream<Item = F::Output> {
-        self.flat_map(move |item| from_future(f(item)))
-    }
-
     /// Drains each inner stream before pulling another outer item.
+    ///
+    /// Use `flat_map(|x| from_future(f(x)))` to [await one future](crate::from_future) at a time.
     fn flat_map<S: Stream>(
         self,
         mut f: impl FnMut(Self::Item) -> S,
@@ -100,7 +96,7 @@ pub trait StreamExt: Stream + Sized {
         )
     }
 
-    /// Runs up to `limit` futures and delivers their outputs in input order.
+    /// Polls up to `max_items` futures concurrently and yields their outputs in input order.
     ///
     /// Each pull fills available slots, then polls all new and notified futures
     /// before delivering an item. A ready output occupies its slot until taken.
@@ -108,53 +104,65 @@ pub trait StreamExt: Stream + Sized {
     ///
     /// # Panics
     ///
-    /// Panics if `limit` is zero.
-    fn buffered(self, limit: usize) -> impl Stream<Item = <Self::Item as Future>::Output>
+    /// Panics if `max_items` is zero.
+    fn buffer_ordered(self, max_items: usize) -> impl Stream<Item = <Self::Item as Future>::Output>
     where
         Self::Item: Future,
     {
-        buffer(self, limit, usize::MAX, true, |future| Ok((future, 0)))
+        buffer(self, max_items, usize::MAX, true, |future| Ok((future, 0)))
     }
 
-    /// Like [`buffered`](Self::buffered), delivering outputs in the order
-    /// their completions are observed. The limit must be positive.
-    fn buffer_unordered(self, limit: usize) -> impl Stream<Item = <Self::Item as Future>::Output>
-    where
-        Self::Item: Future,
-    {
-        buffer(self, limit, usize::MAX, false, |future| Ok((future, 0)))
-    }
-
-    /// Buffers `(future, weight)` pairs in input order. Admits work while the
-    /// current weight is below `max_weight` and fewer than `limit` slots are in
-    /// use. The last item may cross the weight threshold. Completed results
-    /// retain both their slot and weight until delivered.
+    /// Like [`buffer_ordered`](Self::buffer_ordered), but yields outputs in the
+    /// order their completions are observed.
     ///
     /// # Panics
     ///
-    /// Panics on a zero limit or if the sum of buffered weights overflows.
-    fn buffer_by_ordered<F: Future>(
+    /// Panics if `max_items` is zero.
+    fn buffer_unordered(
         self,
-        max_weight: usize,
-        limit: usize,
-    ) -> impl Stream<Item = F::Output>
+        max_items: usize,
+    ) -> impl Stream<Item = <Self::Item as Future>::Output>
     where
-        Self: Stream<Item = (F, usize)>,
+        Self::Item: Future,
     {
-        buffer(self, limit, max_weight, true, Ok)
+        buffer(self, max_items, usize::MAX, false, |future| Ok((future, 0)))
     }
 
-    /// Like [`buffer_by_ordered`](Self::buffer_by_ordered), delivering
-    /// completions as observed. Both limits must be positive.
-    fn buffer_by_unordered<F: Future>(
+    /// Buffers `(future, weight)` pairs and yields outputs in input order.
+    ///
+    /// Admits work while fewer than `max_items` slots are occupied and the
+    /// current weight is below `weight_threshold`. The last item may cross the
+    /// threshold. Completed outputs retain their slot and weight until delivered.
+    ///
+    /// # Panics
+    ///
+    /// Panics if either limit is zero or the sum of buffered weights overflows.
+    fn buffer_ordered_with_budget<F: Future>(
         self,
-        max_weight: usize,
-        limit: usize,
+        max_items: usize,
+        weight_threshold: usize,
     ) -> impl Stream<Item = F::Output>
     where
         Self: Stream<Item = (F, usize)>,
     {
-        buffer(self, limit, max_weight, false, Ok)
+        buffer(self, max_items, weight_threshold, true, Ok)
+    }
+
+    /// Like [`buffer_ordered_with_budget`](Self::buffer_ordered_with_budget),
+    /// but yields outputs in the order their completions are observed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if either limit is zero or the sum of buffered weights overflows.
+    fn buffer_unordered_with_budget<F: Future>(
+        self,
+        max_items: usize,
+        weight_threshold: usize,
+    ) -> impl Stream<Item = F::Output>
+    where
+        Self: Stream<Item = (F, usize)>,
+    {
+        buffer(self, max_items, weight_threshold, false, Ok)
     }
 
     /// Consumes all items into a collection.
@@ -194,7 +202,10 @@ pub trait TryStreamExt<T, E>: Stream<Item = Result<T, E>> + Sized {
     }
 
     /// Applies a synchronous fallible operation to each success.
-    fn and_then<U>(self, mut f: impl FnMut(T) -> Result<U, E>) -> impl Stream<Item = Result<U, E>> {
+    ///
+    /// Source and callback errors pass through in the same `Result` layer.
+    /// Use [`map_ok`](Self::map_ok) to keep a callback's result nested.
+    fn try_map<U>(self, mut f: impl FnMut(T) -> Result<U, E>) -> impl Stream<Item = Result<U, E>> {
         self.map(move |item| item.and_then(&mut f))
     }
 
@@ -210,8 +221,8 @@ pub trait TryStreamExt<T, E>: Stream<Item = Result<T, E>> + Sized {
     /// discard the rest of that stream. Outer errors bypass the closure.
     ///
     /// ```
-    /// use neostream::StreamExt;
-    /// use neostream::TryStreamExt;
+    /// use neostream::StreamExt as _;
+    /// use neostream::TryStreamExt as _;
     /// use neostream::from_iter;
     ///
     /// # async fn example() {
@@ -231,14 +242,21 @@ pub trait TryStreamExt<T, E>: Stream<Item = Result<T, E>> + Sized {
         })
     }
 
-    /// Buffers successful futures with a positive limit. Source errors are
-    /// yielded immediately, even ahead of earlier pending futures. Future
-    /// outputs, including their errors, follow input order.
-    fn try_buffered<U>(self, limit: usize) -> impl Stream<Item = Result<U, E>>
+    /// Buffers up to `max_items` futures from successful input items.
+    ///
+    /// Outputs of admitted futures, including errors, follow input order. An
+    /// error from the source bypasses the queue as soon as it is observed,
+    /// even ahead of a ready output. A full buffer stops polling the source.
+    /// Pulling again after an error resumes the stream.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `max_items` is zero.
+    fn try_buffer_ordered<U>(self, max_items: usize) -> impl Stream<Item = Result<U, E>>
     where
         T: Future<Output = Result<U, E>>,
     {
-        buffer(self, limit, usize::MAX, true, |item| {
+        buffer(self, max_items, usize::MAX, true, |item| {
             item.map(|f| (f, 0)).map_err(Err)
         })
     }

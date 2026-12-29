@@ -5,5 +5,5 @@
 ### New features
 
 - Create streams with `once(value)`, `from_iter(items)` or `from_future(job)`. Only `from_future` polls its input future.
-- Compose asynchronous streams with synchronous transformations, sequential async operations and fallible expansion. Use `boxed` to return a `BoxedStream` across type-erased boundaries.
-- Drive bounded concurrent work in input or completion order, with optional weight limits, or add work dynamically with `FutureSet`.
+- Transform successful items with `try_map`, `try_filter_map` and `try_flat_map`. Use `try_collect` to stop at the first observed error.
+- Drive futures with `buffer_ordered` or `buffer_unordered`. Their `_with_budget` variants limit admission by weight. Use `try_buffer_ordered` to surface source errors immediately or `FutureSet` to add work dynamically.

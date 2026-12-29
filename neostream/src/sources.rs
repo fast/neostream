@@ -31,7 +31,7 @@ pub fn once<T>(item: T) -> impl Stream<Item = T> + Unpin {
 /// Pulls one item per poll from an [`IntoIterator`].
 ///
 /// Items are yielded unchanged, including futures. Use
-/// [`buffered`](crate::StreamExt::buffered) to run a stream of futures.
+/// [`buffer_ordered`](crate::StreamExt::buffer_ordered) to poll them concurrently.
 pub fn from_iter<I: Iterator>(
     items: impl IntoIterator<IntoIter = I>,
 ) -> impl Stream<Item = I::Item> + Unpin {

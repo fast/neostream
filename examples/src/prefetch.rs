@@ -35,7 +35,7 @@ async fn main() {
         (read, mib)
     });
 
-    let mut reads = requests.buffer_by_ordered(8, 3);
+    let mut reads = requests.buffer_ordered_with_budget(3, 8);
     while let Some(id) = reads.next().await {
         println!("deliver {id}");
     }

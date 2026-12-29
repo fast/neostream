@@ -127,6 +127,44 @@ impl Wake for Counter {
 }
 
 #[test]
+fn a_set_stops_at_the_first_completion_and_resumes_queued_work() {
+    let polls = &RefCell::new(Vec::new());
+    let job = |id, mut yields| {
+        poll_fn(move |cx| {
+            polls.borrow_mut().push(id);
+            if yields > 0 {
+                yields -= 1;
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            } else {
+                Poll::Ready(id)
+            }
+        })
+    };
+    let mut set = FutureSet::new();
+    set.push(job(0, 2));
+    set.push(job(1, 1));
+    set.push(job(2, 1));
+    set.push(job(3, 0));
+    set.push(job(4, 0));
+
+    assert_eq!(pull(&mut set), Poll::Ready(Some(3)));
+    assert_eq!(polls.take(), [0, 1, 2, 3]);
+    assert_eq!(set.len(), 4);
+
+    assert_eq!(pull(&mut set), Poll::Ready(Some(1)));
+    assert_eq!(polls.take(), [0, 1]);
+
+    // Job 2 is still queued when job 0 wakes again and a new job is added.
+    set.push(job(5, 0));
+    for id in [2, 0, 4, 5] {
+        assert_eq!(pull(&mut set), Poll::Ready(Some(id)));
+        assert_eq!(polls.take(), [id]);
+    }
+    assert_eq!(pull(&mut set), Poll::Ready(None));
+}
+
+#[test]
 fn a_refilled_set_ignores_retired_wakers_and_wakes_the_current_consumer() {
     let polls = &Cell::new(0);
     let waiter = &RefCell::new(None);

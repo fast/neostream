@@ -18,8 +18,9 @@ Install Rust with [rustup](https://rustup.rs/). Building, testing and benchmarki
 
 ```shell
 rustup toolchain install nightly --profile minimal --component rustfmt,clippy,miri
-cargo install --locked taplo-cli@0.10.0 typos-cli@1.44.0 hawkeye@7.2.0
 ```
+
+`cargo x lint` uses Taplo, Typos and Hawkeye from your `PATH`. It installs missing tools with `cargo binstall` when available or falls back to `cargo install --locked`.
 
 ## Workspace commands
 

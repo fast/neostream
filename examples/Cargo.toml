@@ -21,7 +21,7 @@ rust-version.workspace = true
 
 [dependencies]
 neostream = { workspace = true }
-tokio = { workspace = true, features = ["fs", "macros"] }
+tokio = { workspace = true, features = ["fs", "macros", "rt"] }
 
 [lints]
 workspace = true

@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+mod lint;
+
 use std::io;
 use std::process::Command;
 
@@ -78,7 +80,7 @@ fn main() -> io::Result<()> {
                 cargo.args(["--", "--nocapture"]);
             }
         }
-        Task::Lint { fix } => return lint(fix),
+        Task::Lint { fix } => return lint::run(fix),
         Task::Miri => {
             cargo.args([
                 "+nightly",
@@ -102,47 +104,10 @@ fn main() -> io::Result<()> {
             }
         }
     }
-    run(&mut cargo)
+    run_command(&mut cargo)
 }
 
-fn lint(fix: bool) -> io::Result<()> {
-    let mut clippy = Command::new("cargo");
-    clippy.args([
-        "+nightly",
-        "clippy",
-        "--workspace",
-        "--all-targets",
-        "--all-features",
-    ]);
-    let mut fmt = Command::new("cargo");
-    fmt.args(["+nightly", "fmt", "--all"]);
-    let mut taplo = Command::new("taplo");
-    taplo.arg("format");
-    if fix {
-        clippy.args(["--fix", "--allow-dirty", "--allow-staged"]);
-    } else {
-        clippy.args(["--", "-Dwarnings"]);
-        fmt.arg("--check");
-        taplo.arg("--check");
-    }
-    run(&mut clippy)?;
-    run(&mut fmt)?;
-    run(&mut taplo)?;
-    run(&mut Command::new("typos"))?;
-    run(Command::new("hawkeye").arg(if fix { "format" } else { "check" }))?;
-    run(Command::new("cargo")
-        .env("RUSTDOCFLAGS", "-Dwarnings --cfg docsrs")
-        .args([
-            "+nightly",
-            "doc",
-            "-p",
-            "neostream",
-            "--all-features",
-            "--no-deps",
-        ]))
-}
-
-fn run(command: &mut Command) -> io::Result<()> {
+fn run_command(command: &mut Command) -> io::Result<()> {
     command.current_dir(env!("CARGO_WORKSPACE_DIR"));
     eprintln!("{command:?}");
     let status = command.status()?;

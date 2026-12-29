@@ -20,9 +20,9 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dev-dependencies]
-clap = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
 neostream = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["rt"] }
 
 [[bench]]
 harness = false

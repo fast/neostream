@@ -29,7 +29,7 @@ env:
   CARGO_TERM_COLOR: always
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -45,19 +45,39 @@ jobs:
           persist-credentials: false
       - name: Install nightly toolchain
         run: >-
-          rustup toolchain install nightly --profile minimal
-          --component rustfmt,clippy --target powerpc-unknown-linux-gnu
-          --allow-downgrade --no-self-update
+          rustup toolchain install nightly
+          --profile minimal
+          --component rustfmt
+          --component clippy
+          --target powerpc-unknown-linux-gnu
+          --allow-downgrade
+          --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@37f7c5781271959fb65b6b35224e28652ff2b63d # v2.87.0
-        with:
-          tool: hawkeye@7.2.0,taplo-cli@0.10.0,typos-cli@1.44.0
+      - name: Install tools
+        shell: bash
+        env:
+          BINSTALL_VERSION: "1.31.0"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/cargo-bins/cargo-binstall/7798e8ee46eeeed4ee36147331e6e758adb40222/install-from-binstall-release.sh | bash
+          cargo binstall --no-confirm --locked typos-cli@1.44.0 hawkeye@7.2.0
+          cargo binstall --no-confirm --locked \
+            --pkg-url "{ repo }/releases/download/{ version }/taplo-{ target-family }-{ target-arch }.gz" \
+            --pkg-fmt gz \
+            taplo-cli@0.10.0
       - run: cargo x lint
-      - run: cargo x check
+      - name: Check workspace
+        run: cargo x check
       - name: Check the library on a 32-bit big-endian target
         env:
           RUSTFLAGS: -Dwarnings
-        run: cargo check --locked -p neostream --lib --all-features --target powerpc-unknown-linux-gnu
+        run: >-
+          cargo +nightly check
+          --locked
+          --package neostream
+          --lib
+          --all-features
+          --target powerpc-unknown-linux-gnu
       - name: Smoke-test benchmarks
         run: cargo x bench -- --test
       - name: Verify the packaged library
@@ -78,11 +98,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust
-        run: rustup toolchain install ${{ matrix.rust }} --profile minimal --no-self-update
+      - name: Install Rust ${{ matrix.rust }}
+        run: >-
+          rustup toolchain install ${{ matrix.rust }}
+          --profile minimal
+          --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo x build --locked
-      - run: cargo x test --no-capture
+      - name: Build all targets
+        run: cargo x build --locked
+      - name: Run workspace tests
+        run: cargo x test --no-capture
 
   miri:
     name: Miri
@@ -90,18 +115,26 @@ jobs:
     timeout-minutes: 30
     env:
       RUSTUP_TOOLCHAIN: nightly
-      MIRIFLAGS: -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check -Zmiri-many-seeds=0..4
+      MIRIFLAGS: >-
+        -Zmiri-strict-provenance
+        -Zmiri-symbolic-alignment-check
+        -Zmiri-many-seeds=0..4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Miri
+      - name: Install nightly toolchain
         run: >-
-          rustup toolchain install nightly --profile minimal --component miri
-          --allow-downgrade --no-self-update
+          rustup toolchain install nightly
+          --profile minimal
+          --component miri
+          --allow-downgrade
+          --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo miri setup
-      - run: cargo x miri
+      - name: Set up Miri
+        run: cargo +nightly miri setup
+      - name: Run Miri tests
+        run: cargo x miri
 
   required:
     name: Required

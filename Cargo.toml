@@ -24,10 +24,13 @@ repository = "https://github.com/fast/neostream"
 rust-version = "1.85.0"
 
 [workspace.dependencies]
+# Workspace dependencies
 neostream = { path = "neostream" }
 
-clap = { version = "4.6.5", features = ["derive"] }
-tokio = { version = "1.53.1", features = ["rt"] }
+# Dev dependencies
+clap = { version = "4.6.5" }
+tokio = { version = "1.53.1" }
+which = { version = "8.0.5" }
 
 [workspace.lints.rust]
 unknown_lints = "deny"

@@ -106,11 +106,13 @@ struct Slot<F, T> {
 }
 
 impl<F: Future, T> Slot<F, T> {
-    fn poll(&mut self, notified: Option<Arc<Signal>>) -> Option<F::Output> {
-        let future = self.future.as_mut().as_pin_mut()?;
+    fn poll(&mut self, notified: Option<Arc<Signal>>) -> Poll<F::Output> {
+        let Some(future) = self.future.as_mut().as_pin_mut() else {
+            return Poll::Pending;
+        };
         let signal = if let Some(signal) = notified {
             if !Arc::ptr_eq(&self.signal, &signal) {
-                return None;
+                return Poll::Pending;
             }
             // Acquire coalesced notifications only when we reach this child.
             // Any wake after the swap belongs to the next pull.
@@ -120,12 +122,12 @@ impl<F: Future, T> Slot<F, T> {
             self.signal.clone()
         };
         let waker = Waker::from(signal);
-        let Poll::Ready(output) = future.poll(&mut Context::from_waker(&waker)) else {
-            return None;
-        };
-        self.signal.scheduled.store(true, Ordering::Release);
-        self.future.set(None);
-        Some(output)
+        let result = future.poll(&mut Context::from_waker(&waker));
+        if result.is_ready() {
+            self.signal.scheduled.store(true, Ordering::Release);
+            self.future.set(None);
+        }
+        result
     }
 }
 
@@ -182,12 +184,12 @@ impl<F: Future, T> Tasks<F, T> {
     fn next_ready(&mut self) -> Option<(usize, F::Output)> {
         while let Some(signal) = self.notified.pop_front() {
             let index = signal.index;
-            if let Some(output) = self.slots[index].poll(Some(signal)) {
+            if let Poll::Ready(output) = self.slots[index].poll(Some(signal)) {
                 return Some((index, output));
             }
         }
         while let Some(index) = self.incoming.pop_front() {
-            if let Some(output) = self.slots[index].poll(None) {
+            if let Poll::Ready(output) = self.slots[index].poll(None) {
                 return Some((index, output));
             }
         }

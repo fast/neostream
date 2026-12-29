@@ -27,6 +27,11 @@ mod combinators;
 pub use self::combinators::StreamExt;
 pub use self::combinators::TryStreamExt;
 
+#[cfg(feature = "futures")]
+mod compat;
+#[cfg(feature = "futures")]
+pub use self::compat::from_futures_stream;
+
 mod sources;
 pub use self::sources::from_future;
 pub use self::sources::from_iter;

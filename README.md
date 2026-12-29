@@ -1,6 +1,6 @@
 # neostream
 
-neostream is a pull-based asynchronous stream library for Rust 1.85 and later. It runs on the caller's executor and has no crate dependencies.
+neostream is a pull-based asynchronous stream library for Rust 1.85 and later. It runs on the caller's executor and has no dependencies by default.
 
 Read up to four pages concurrently, keep the requested order and stop at the first error delivered to the collector.
 
@@ -100,6 +100,14 @@ For example, with two slots, a read error on the second input can arrive before 
 - `take(n)` requests at most `n` items. `chunks(n)` retains a partial batch across `Pending` and yields it at the end. `fuse()` makes all pulls after the first `None` return `None`.
 
 Dropping a buffered stream drops its futures and undelivered outputs. If processing one output depends on a sibling making progress, keep polling the stream or spawn independent tasks. The executor controls cancellation of separately spawned work.
+
+## Working with futures streams
+
+Set `features = ["futures"]` on the `neostream` dependency to adapt streams at a library boundary. This adds only `futures-core` 0.3 with its default features disabled.
+
+For example, a database query returns a `futures_core::Stream` and an HTTP response body expects the same trait. Use `from_futures_stream(rows).take(10).into_futures_stream()` to apply neostream's row limit between the two. Import `neostream::from_futures_stream` and `neostream::StreamExt` for this pipeline.
+
+Both adapters forward polls and size hints without allocating, buffering or spawning tasks. They preserve the item type, including any `Result` or `Future`, and require neither `Send` nor `Unpin`. The returned stream exposes only the target `Stream` contract. Additional traits such as `FusedStream` and `Sink` do not pass through the adapter.
 
 ## Implementing a source
 

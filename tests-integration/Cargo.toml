@@ -20,7 +20,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dev-dependencies]
-neostream = { workspace = true }
+neostream = { workspace = true, features = ["futures"] }
 
 [lints]
 workspace = true

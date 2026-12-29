@@ -30,6 +30,8 @@ use neostream::FutureSet;
 use neostream::Stream;
 use neostream::StreamExt as _;
 use neostream::TryStreamExt as _;
+use neostream::from_future;
+use neostream::from_futures_stream;
 use neostream::from_iter;
 
 fn pull<S: Stream + Unpin>(stream: &mut S) -> Poll<Option<S::Item>> {
@@ -124,6 +126,33 @@ impl Wake for Counter {
     fn wake(self: Arc<Self>) {
         self.0.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+#[test]
+fn futures_round_trip_preserves_wakeups_and_remaining_items() {
+    let waiting = Cell::new(true);
+    let source = from_future(async {
+        poll_fn(|cx| {
+            if waiting.replace(false) {
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            } else {
+                Poll::Ready(7)
+            }
+        })
+        .await
+    });
+    let mut stream = pin!(from_futures_stream(source.into_futures_stream()));
+    let counter = Arc::new(Counter::default());
+    let waker = Waker::from(counter.clone());
+    let mut cx = Context::from_waker(&waker);
+
+    assert_eq!(stream.as_mut().poll_next(&mut cx), Poll::Pending);
+    assert_eq!(counter.0.load(Ordering::Relaxed), 1);
+    assert_eq!(stream.size_hint(), (1, Some(1)));
+    assert_eq!(stream.as_mut().poll_next(&mut cx), Poll::Ready(Some(7)));
+    assert_eq!(stream.size_hint(), (0, Some(0)));
+    assert_eq!(stream.as_mut().poll_next(&mut cx), Poll::Ready(None));
 }
 
 #[test]

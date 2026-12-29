@@ -44,6 +44,16 @@ pub trait StreamExt: Stream + Sized {
         Box::pin(self)
     }
 
+    /// Adapts this stream for a consumer of [`futures_core::Stream`].
+    ///
+    /// Each poll and size hint is forwarded to the original stream.
+    /// Available with the `futures` feature. See
+    /// [`from_futures_stream`](crate::from_futures_stream) for the reverse direction.
+    #[cfg(feature = "futures")]
+    fn into_futures_stream(self) -> impl futures_core::Stream<Item = Self::Item> {
+        Adapt(self, ())
+    }
+
     /// Transforms each item synchronously.
     fn map<U>(self, mut f: impl FnMut(Self::Item) -> U) -> impl Stream<Item = U> {
         Adapt(self, Transform::<_, false>(move |item| Some(f(item))))

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- Enable the `futures` feature to consume a `futures_core::Stream` with `from_futures_stream` or pass a neostream pipeline to a futures consumer with `into_futures_stream`.
+
 ## v0.0.1 (2026-12-29)
 
 ### New features

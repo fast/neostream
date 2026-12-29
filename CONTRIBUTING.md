@@ -9,6 +9,7 @@ Start with the [runnable examples](examples/README.md) to see how callers handle
 | [Core](neostream/src/lib.rs)                  | The stream contract, pinned forwarding and type erasure         |
 | [Sources](neostream/src/sources.rs)           | Streams from values, iterators, futures and polling functions   |
 | [Combinators](neostream/src/combinators.rs)   | Transformations, fallible pipelines and consumers               |
+| [Compatibility](neostream/src/compat.rs)      | Optional adapters for streams from the futures ecosystem        |
 | [Concurrency](neostream/src/buffer.rs)        | Admission, child wakeups and delivery of buffered results       |
 | [Integration tests](tests-integration/tests)  | Ordering, backpressure, borrowing and cancellation              |
 

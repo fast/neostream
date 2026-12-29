@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## v0.0.1
+## v0.0.1 (2026-12-29)
 
 ### New features
 

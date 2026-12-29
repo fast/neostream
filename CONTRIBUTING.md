@@ -2,7 +2,7 @@
 
 ## Source map
 
-Start with the [ordered file reader](examples/src/ordered_reads.rs). It maps file paths to futures, polls up to four reads at a time and consumes results in input order.
+Start with the [runnable examples](examples/README.md) to see how callers handle errors, slice batches and control concurrent reads.
 
 | Area                                          | What to look for                                                |
 | --------------------------------------------- | --------------------------------------------------------------- |

@@ -12,8 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Read up to four files concurrently and print line counts in command-line order.
-//! An error stops the consumer at that file, even if later reads have completed.
+//! How do I read files concurrently and print line counts in argument order?
+//!
+//! `buffered(4)` polls up to four reads concurrently and delivers results in
+//! path order. If a read fails, the loop prints the counts for earlier files
+//! and `?` stops it before any later results are printed.
 
 use std::env;
 use std::io;
@@ -26,7 +29,11 @@ use tokio::fs;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-    let paths = env::args_os().skip(1).map(PathBuf::from);
+    let mut paths: Vec<_> = env::args_os().skip(1).map(PathBuf::from).collect();
+    if paths.is_empty() {
+        paths = vec!["README.md".into(), "Cargo.toml".into()];
+    }
+
     let mut counts = iter(paths).map(line_count).buffered(4);
 
     while let Some((path, lines)) = counts.try_next().await? {

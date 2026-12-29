@@ -27,5 +27,17 @@ tokio = { workspace = true, features = ["fs", "macros"] }
 workspace = true
 
 [[example]]
+name = "latency_samples"
+path = "src/latency_samples.rs"
+
+[[example]]
 name = "ordered_reads"
 path = "src/ordered_reads.rs"
+
+[[example]]
+name = "prefetch"
+path = "src/prefetch.rs"
+
+[[example]]
+name = "row_limit"
+path = "src/row_limit.rs"

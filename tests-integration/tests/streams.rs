@@ -170,7 +170,7 @@ fn cancelling_a_send_preserves_the_item_before_a_terminal_error() {
 
 #[test]
 fn boxed_stream_keeps_borrowed_items_and_pins_a_non_unpin_source() {
-    fn rows<'a>(input: &'a [u8]) -> neostream::BoxStream<'a, &'a u8> {
+    fn rows<'a>(input: &'a [u8]) -> neostream::BoxedStream<'a, &'a u8> {
         once(async move { input })
             .flat_map(iter)
             .filter(|&&n| n != 0)

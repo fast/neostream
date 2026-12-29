@@ -41,7 +41,7 @@ All progress is driven by polling. If processing one output must wait for a sibl
 
 ## Implementing a source
 
-Implement `Stream::poll_next` with a pinned mutable receiver and a task context. A pending poll must arrange to wake the latest caller when progress becomes possible. Stop at the first `None`, or use `fuse` to make subsequent pulls return `None` too. Pin a non-`Unpin` source with `std::pin::pin!` to call `next`, or use `boxed` for a type-erased, sendable stream. The core trait permits borrowed and thread-local streams.
+Implement `Stream::poll_next` with a pinned mutable receiver and a task context. A pending poll must arrange to wake the latest caller when progress becomes possible. Stop at the first `None`, or use `fuse` to make subsequent pulls return `None` too. Pin a non-`Unpin` source with `std::pin::pin!` to call `next`, or call `boxed` to erase its concrete type as a sendable `BoxedStream`. The core trait permits borrowed and thread-local streams.
 
 ## Examples
 

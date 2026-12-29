@@ -20,7 +20,7 @@ use std::task::Poll;
 use std::task::ready;
 
 use crate::Adapt;
-use crate::BoxStream;
+use crate::BoxedStream;
 use crate::Stream;
 use crate::buffer::buffer;
 use crate::once;
@@ -38,7 +38,7 @@ pub trait StreamExt: Stream + Sized {
     }
 
     /// Erases the stream type, retaining its borrows and `Send` guarantee.
-    fn boxed<'a>(self) -> BoxStream<'a, Self::Item>
+    fn boxed<'a>(self) -> BoxedStream<'a, Self::Item>
     where
         Self: Send + 'a,
     {

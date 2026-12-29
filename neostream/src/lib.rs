@@ -90,7 +90,7 @@ impl<S: Stream + Unpin + ?Sized> Stream for &mut S {
 }
 
 /// A type-erased stream that can move between threads.
-pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
+pub type BoxedStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
 
 // Only the first field is structurally pinned. An adapter can freely replace
 // its bookkeeping without requiring callbacks or buffered values to be Unpin.

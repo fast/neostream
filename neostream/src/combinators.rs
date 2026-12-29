@@ -1,9 +1,29 @@
-use std::future;
-use std::pin::{Pin, pin};
-use std::task::{Context, Poll, ready};
+// Copyright 2026 FastLabs Developers
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 
+use std::future;
+use std::pin::Pin;
+use std::pin::pin;
+use std::task::Context;
+use std::task::Poll;
+use std::task::ready;
+
+use crate::Adapt;
+use crate::BoxStream;
+use crate::Stream;
 use crate::buffer::buffer;
-use crate::{Adapt, BoxStream, Stream, once};
+use crate::once;
 
 /// Operations on any [`Stream`].
 pub trait StreamExt: Stream + Sized {
@@ -190,7 +210,9 @@ pub trait TryStreamExt<T, E>: Stream<Item = Result<T, E>> + Sized {
     /// discard the rest of that stream. Outer errors bypass the closure.
     ///
     /// ```
-    /// use neostream::{iter, StreamExt, TryStreamExt};
+    /// use neostream::StreamExt;
+    /// use neostream::TryStreamExt;
+    /// use neostream::iter;
     ///
     /// # async fn example() {
     /// let values = iter([Ok(2), Err("bad batch"), Ok(1)])

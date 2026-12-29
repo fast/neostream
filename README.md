@@ -42,3 +42,15 @@ All progress is driven by polling. If processing one output must wait for a sibl
 ## Implementing a source
 
 Implement `Stream::poll_next` with a pinned mutable receiver and a task context. A pending poll must arrange to wake the latest caller when progress becomes possible. Stop at the first `None`, or use `fuse` to make subsequent pulls return `None` too. Pin a non-`Unpin` source with `std::pin::pin!` to call `next`, or use `boxed` for a type-erased, sendable stream. The core trait permits borrowed and thread-local streams.
+
+## Example
+
+From a repository checkout, run the ordered file reader to count lines in up to four files concurrently. It prints results in the order the paths were given.
+
+```shell
+cargo run --example ordered_reads -- README.md Cargo.toml
+```
+
+## License
+
+Licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0).

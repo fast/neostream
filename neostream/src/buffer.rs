@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Weak;
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU8;
 use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
@@ -29,6 +30,10 @@ use crate::Stream;
 use crate::StreamExt;
 
 /// A refillable set of futures driven by the calling task.
+///
+/// Pushes and wakes queue futures for polling in FIFO order. Repeated wakes
+/// before a future's next poll share one place in the queue. A pending future
+/// lets the next job run, so outputs can arrive out of order.
 ///
 /// Each pull stops at the first completion. Keep pulling to drive the remaining
 /// futures, including any that have not started yet. Use
@@ -94,9 +99,13 @@ impl<F: Future> Stream for FutureSet<F> {
 struct Tasks<F, T> {
     slots: Vec<Slot<F, T>>,
     free: Vec<usize>,
-    incoming: VecDeque<usize>,
+    ready: VecDeque<Event>,
     inbox: Arc<Inbox>,
-    notified: VecDeque<Arc<Signal>>,
+}
+
+enum Event {
+    Push(usize),
+    Wake(Arc<Signal>),
 }
 
 struct Slot<F, T> {
@@ -136,9 +145,8 @@ impl<F: Future, T> Tasks<F, T> {
         Self {
             slots: Vec::new(),
             free: Vec::new(),
-            incoming: VecDeque::new(),
+            ready: VecDeque::new(),
             inbox: Arc::default(),
-            notified: VecDeque::new(),
         }
     }
 
@@ -171,25 +179,30 @@ impl<F: Future, T> Tasks<F, T> {
                 index
             }
         };
-        self.incoming.push_back(index);
+        // Append earlier wakes before the push. A concurrent wake that misses
+        // this snapshot will be appended after it on the next push or poll.
+        if self.inbox.state.load(Ordering::Acquire) == NOTIFIED {
+            self.inbox.drain_into(&mut self.ready);
+        }
+        self.ready.push_back(Event::Push(index));
         index
     }
 
     fn begin_poll(&mut self) {
         // Take one snapshot so a child that wakes itself cannot monopolize a pull.
-        self.inbox.drain_into(&mut self.notified);
+        if self.inbox.state.load(Ordering::Acquire) != IDLE {
+            self.inbox.drain_into(&mut self.ready);
+        }
     }
 
     #[inline]
     fn next_ready(&mut self) -> Option<(usize, F::Output)> {
-        while let Some(signal) = self.notified.pop_front() {
-            let index = signal.index;
-            if let Poll::Ready(output) = self.slots[index].poll(Some(signal)) {
-                return Some((index, output));
-            }
-        }
-        while let Some(index) = self.incoming.pop_front() {
-            if let Poll::Ready(output) = self.slots[index].poll(None) {
+        while let Some(event) = self.ready.pop_front() {
+            let (index, wake) = match event {
+                Event::Push(index) => (index, None),
+                Event::Wake(signal) => (signal.index, Some(signal)),
+            };
+            if let Poll::Ready(output) = self.slots[index].poll(wake) {
                 return Some((index, output));
             }
         }
@@ -205,27 +218,28 @@ impl<F: Future, T> Tasks<F, T> {
     }
 }
 
+// The inbox holds either a waiting parent or queued wakes. A push must leave
+// the parent registered, while a new poll retires it. Neither locks when idle.
+const IDLE: u8 = 0;
+const WAITING: u8 = 1;
+const NOTIFIED: u8 = 2;
+
 #[derive(Default)]
 struct Inbox {
-    // No lock is needed for a stream of immediately ready futures. This flag
-    // is a hint only: registration always checks for racing wakes under lock.
-    active: AtomicBool,
+    state: AtomicU8,
     queue: Mutex<Queue>,
 }
 
 impl Inbox {
-    fn drain_into(&self, notified: &mut VecDeque<Arc<Signal>>) {
-        if !self.active.load(Ordering::Acquire) {
-            return;
-        }
+    fn drain_into(&self, ready: &mut VecDeque<Event>) {
         let previous = {
             let mut queue = self.queue.lock().unwrap();
-            if notified.is_empty() {
-                std::mem::swap(notified, &mut queue.ready);
+            if ready.is_empty() {
+                std::mem::swap(ready, &mut queue.ready);
             } else {
-                notified.append(&mut queue.ready);
+                ready.append(&mut queue.ready);
             }
-            self.active.store(false, Ordering::Relaxed);
+            self.state.store(IDLE, Ordering::Relaxed);
             queue.parent.take()
         };
         drop(previous);
@@ -235,7 +249,7 @@ impl Inbox {
         let mut queue = self.queue.lock().unwrap();
         if queue.ready.is_empty() {
             queue.parent = Some(waker);
-            self.active.store(true, Ordering::Relaxed);
+            self.state.store(WAITING, Ordering::Relaxed);
         } else {
             drop(queue);
             waker.wake();
@@ -245,7 +259,7 @@ impl Inbox {
 
 #[derive(Default)]
 struct Queue {
-    ready: VecDeque<Arc<Signal>>,
+    ready: VecDeque<Event>,
     parent: Option<Waker>,
 }
 
@@ -275,8 +289,8 @@ impl Wake for Signal {
         };
         let parent = {
             let mut queue = inbox.queue.lock().unwrap();
-            queue.ready.push_back(self);
-            inbox.active.store(true, Ordering::Release);
+            queue.ready.push_back(Event::Wake(self));
+            inbox.state.store(NOTIFIED, Ordering::Release);
             queue.parent.take()
         };
         if let Some(parent) = parent {

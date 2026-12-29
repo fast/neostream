@@ -4,7 +4,7 @@
 
 ### Changed
 
-- `FutureSet` now returns the first completion without polling the remaining jobs. Use `buffer_unordered` to start a full window before receiving the first output.
+- `FutureSet` polls pushes and wakes in FIFO order and returns the first completion without polling the remaining jobs. Use `buffer_unordered` to start a full window before receiving the first output.
 
 ## v0.0.1 (2026-12-29)
 

@@ -127,7 +127,7 @@ impl Wake for Counter {
 }
 
 #[test]
-fn a_set_stops_at_the_first_completion_and_resumes_queued_work() {
+fn a_set_polls_pushes_and_wakes_in_fifo_order_until_one_job_completes() {
     let polls = &RefCell::new(Vec::new());
     let job = |id, mut yields| {
         poll_fn(move |cx| {
@@ -152,12 +152,15 @@ fn a_set_stops_at_the_first_completion_and_resumes_queued_work() {
     assert_eq!(polls.take(), [0, 1, 2, 3]);
     assert_eq!(set.len(), 4);
 
+    // Job 4 precedes the first three wakes. Job 5 precedes job 0's second wake.
+    set.push(job(5, 0));
+    assert_eq!(pull(&mut set), Poll::Ready(Some(4)));
+    assert_eq!(polls.take(), [4]);
+
     assert_eq!(pull(&mut set), Poll::Ready(Some(1)));
     assert_eq!(polls.take(), [0, 1]);
 
-    // Job 2 is still queued when job 0 wakes again and a new job is added.
-    set.push(job(5, 0));
-    for id in [2, 0, 4, 5] {
+    for id in [2, 5, 0] {
         assert_eq!(pull(&mut set), Poll::Ready(Some(id)));
         assert_eq!(polls.take(), [id]);
     }
@@ -168,27 +171,26 @@ fn a_set_stops_at_the_first_completion_and_resumes_queued_work() {
 fn a_refilled_set_ignores_retired_wakers_and_wakes_the_current_consumer() {
     let polls = &Cell::new(0);
     let waiter = &RefCell::new(None);
-    let job = || {
-        let mut waiting = true;
+    let job = |id, mut waiting| {
         poll_fn(move |cx| {
             polls.set(polls.get() + 1);
             if std::mem::take(&mut waiting) {
                 *waiter.borrow_mut() = Some(cx.waker().clone());
                 Poll::Pending
             } else {
-                Poll::Ready(7)
+                Poll::Ready(id)
             }
         })
     };
     let mut set = FutureSet::new();
-    set.push(job());
+    set.push(job(7, true));
     assert_eq!(pull(&mut set), Poll::Pending);
     let retired = waiter.take().unwrap();
     retired.wake_by_ref();
     assert_eq!(pull(&mut set), Poll::Ready(Some(7)));
     assert_eq!(pull(&mut set), Poll::Ready(None));
 
-    set.push(job());
+    set.push(job(8, true));
     assert_eq!(pull(&mut set), Poll::Pending);
     let parent = Arc::new(Counter::default());
     let waker = Waker::from(parent.clone());
@@ -197,6 +199,8 @@ fn a_refilled_set_ignores_retired_wakers_and_wakes_the_current_consumer() {
     assert_eq!(Pin::new(&mut set).poll_next(&mut cx), Poll::Pending);
     assert_eq!(polls.get(), 3);
     let current = waiter.take().unwrap();
+    // Pushing while the consumer is waiting must leave its waker registered.
+    set.push(job(9, false));
     std::thread::spawn(move || {
         current.wake_by_ref();
         current.wake();
@@ -204,7 +208,8 @@ fn a_refilled_set_ignores_retired_wakers_and_wakes_the_current_consumer() {
     .join()
     .unwrap();
     assert_eq!(parent.0.load(Ordering::Relaxed), 1);
-    assert_eq!(Pin::new(&mut set).poll_next(&mut cx), Poll::Ready(Some(7)));
+    assert_eq!(Pin::new(&mut set).poll_next(&mut cx), Poll::Ready(Some(9)));
+    assert_eq!(Pin::new(&mut set).poll_next(&mut cx), Poll::Ready(Some(8)));
     assert!(set.is_empty());
 }
 

@@ -49,7 +49,7 @@ jobs:
           --component rustfmt,clippy --target powerpc-unknown-linux-gnu
           --allow-downgrade --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@37f7c5781271959fb65b6b35224e28652ff2b63d # v2.87.0
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: hawkeye@7.2.0,taplo-cli@0.10.0,typos-cli@1.44.0
       - run: cargo x lint

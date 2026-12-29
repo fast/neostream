@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.0.1
+
 ### New features
 
 - Create streams with `once(value)`, `from_iter(items)` or `from_future(job)`. Only `from_future` polls its input future.

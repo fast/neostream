@@ -18,7 +18,6 @@ async fn expand(input: &[Result<u32, &'static str>]) -> Result<Vec<u32>, &'stati
 
 - Use `map`, `filter_map`, `and_then`, or `try_filter_map` for synchronous work. Use `then` for sequential asynchronous work.
 - Use `flat_map` or `try_flat_map` to drain each inner stream before reading the next input. A transformation can pass an error through and still yield later items. `try_collect` stops at the first observed error and drops the stream it owns.
-- Use `stream` or `try_stream` for a loop that borrows local state across awaits and yields. Each `out.send(item).await` suspends the producer until the next pull. An error returned by a `try_stream` producer is its final item.
 - Use `poll_fn` when a caller needs precise control over which upstream items to request, for example to stop at a row limit in the middle of a batch.
 
 ## Bounded concurrency

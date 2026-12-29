@@ -21,7 +21,6 @@ use clap::Parser;
 use neostream::Stream;
 use neostream::StreamExt as _;
 use neostream::iter;
-use neostream::stream;
 use tokio::runtime::Builder;
 use tokio::task;
 
@@ -65,21 +64,19 @@ fn project(id: usize) -> Option<usize> {
     (id % 3 != 0).then_some(id * 2)
 }
 
-async fn combinators() -> Vec<usize> {
+async fn filter_map() -> Vec<usize> {
     reads().filter_map(project).collect().await
 }
 
-async fn generator() -> Vec<usize> {
-    stream(async |out| {
-        let mut input = reads();
-        while let Some(id) = input.next().await {
-            if let Some(value) = project(id) {
-                out.send(value).await;
-            }
+async fn pull_loop() -> Vec<usize> {
+    let mut input = reads();
+    let mut output = Vec::new();
+    while let Some(id) = input.next().await {
+        if let Some(value) = project(id) {
+            output.push(value);
         }
-    })
-    .collect()
-    .await
+    }
+    output
 }
 
 fn main() {
@@ -87,8 +84,8 @@ fn main() {
     let runtime = Builder::new_current_thread().build().unwrap();
     let expected: Vec<_> = (0..BLOCKS).filter_map(project).collect();
     let pipelines: [(&str, &dyn Fn() -> Vec<usize>); 2] = [
-        ("combinators", &|| runtime.block_on(combinators())),
-        ("generator", &|| runtime.block_on(generator())),
+        ("filter_map", &|| runtime.block_on(filter_map())),
+        ("next loop", &|| runtime.block_on(pull_loop())),
     ];
     for (_, run) in pipelines {
         assert_eq!(run(), expected);

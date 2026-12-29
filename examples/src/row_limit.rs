@@ -16,41 +16,44 @@
 //!
 //! A stream item is a whole batch, so `take(3)` would request three batches.
 //! Skip two rows, then yield three rows as `[12]` and `[13, 14]`. Once the
-//! limit is met, the producer never requests the failing third batch.
+//! limit is met, the stream never requests the failing third batch.
 
 use std::pin::pin;
+use std::task::Poll;
+use std::task::ready;
 
+use neostream::Stream as _;
 use neostream::TryStreamExt as _;
 use neostream::iter;
-use neostream::try_stream;
+use neostream::poll_fn;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), &'static str> {
-    let mut batches = iter([
+    let mut batches = pin!(iter([
         Ok(&[10, 11, 12][..]),
         Ok(&[13, 14, 15][..]),
         Err("third batch unavailable"),
-    ]);
+    ]));
 
-    let rows = try_stream(async |out| {
-        let mut offset = 2;
-        let mut remaining = 3;
+    let mut offset = 2;
+    let mut remaining = 3;
+    let mut rows = poll_fn(|cx| {
         while remaining > 0 {
-            let Some(batch) = batches.try_next().await? else {
-                break;
+            let item = ready!(batches.as_mut().poll_next(cx));
+            let Some(Ok(batch)) = item else {
+                return Poll::Ready(item);
             };
             let start = offset.min(batch.len());
             offset -= start;
             let count = remaining.min(batch.len() - start);
             if count > 0 {
-                out.send(&batch[start..start + count]).await;
                 remaining -= count;
+                return Poll::Ready(Some(Ok(&batch[start..start + count])));
             }
         }
-        Ok(())
+        Poll::Ready(None)
     });
 
-    let mut rows = pin!(rows);
     while let Some(batch) = rows.try_next().await? {
         println!("{batch:?}");
     }

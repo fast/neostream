@@ -10,7 +10,6 @@ Start with the [runnable examples](examples/README.md) to see how callers handle
 | [Sources](neostream/src/sources.rs)           | Turning iterators, futures and polling functions into streams   |
 | [Combinators](neostream/src/combinators.rs)   | Transformations, fallible pipelines and consumers               |
 | [Concurrency](neostream/src/buffer.rs)        | Admission, child wakeups and delivery of buffered results       |
-| [Generators](neostream/src/generator.rs)      | How each send suspends the producer until the next pull         |
 | [Integration tests](tests-integration/tests)  | Ordering, backpressure, borrowing and cancellation              |
 
 ## Setup
@@ -38,7 +37,7 @@ Use `cargo x lint --fix` to apply formatting, lint and license header fixes. Run
 
 ## Benchmarks
 
-The [benchmark](benchmarks/benches/main.rs) compares a filtering combinator with an async producer on the same ordered stream. Each round processes 64 jobs with a concurrency limit of eight. One job in four yields once. The timed loop includes stream construction, polling, collection, validation and output destruction. The runtime is reused across rounds. This workload measures stream scheduling without file I/O.
+The [benchmark](benchmarks/benches/main.rs) compares `filter_map` followed by `collect` with a `while let` loop calling `next` on the same ordered stream. Each round processes 64 jobs with a concurrency limit of eight. One job in four yields once. The timed loop includes stream construction, polling, collection, validation and output destruction. The runtime is reused across rounds. This workload measures stream scheduling without file I/O.
 
 ```shell
 cargo x bench -- --test

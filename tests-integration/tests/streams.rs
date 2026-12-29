@@ -24,8 +24,6 @@ use neostream::TryStreamExt;
 use neostream::iter;
 use neostream::once;
 use neostream::poll_fn;
-use neostream::stream;
-use neostream::try_stream;
 
 fn finish<F: Future>(future: F) -> F::Output {
     let Poll::Ready(output) = pin!(future).poll(&mut Context::from_waker(Waker::noop())) else {
@@ -42,20 +40,17 @@ fn inner_stream_survives_a_cancelled_pull_and_both_kinds_of_error() {
             .try_filter_map(|n| Ok((n != 0).then_some(n)))
             .try_flat_map(|n| {
                 expanded.set(expanded.get() + 1);
-                stream(async move |out| {
-                    out.send(Ok(n)).await;
-                    let mut pause = true;
+                iter([Ok(n), Err("inner"), Ok(n * 10)]).then(|item| async move {
+                    let mut pause = item.is_err();
                     std::future::poll_fn(|cx| {
                         if std::mem::take(&mut pause) {
                             cx.waker().wake_by_ref();
                             Poll::Pending
                         } else {
-                            Poll::Ready(())
+                            Poll::Ready(item)
                         }
                     })
-                    .await;
-                    out.send(Err("inner")).await;
-                    out.send(Ok(n * 10)).await;
+                    .await
                 })
             })
             .take(5)
@@ -66,7 +61,7 @@ fn inner_stream_survives_a_cancelled_pull_and_both_kinds_of_error() {
             .poll(&mut Context::from_waker(Waker::noop()))
             .is_pending()
     );
-    // Inspect the stream while the producer holds a borrow across its await.
+    // Inspect the stream while the inner future holds a borrow across its await.
     assert_eq!(output.size_hint().1, Some(4));
     assert_eq!(expanded.get(), 1);
     assert_eq!(
@@ -114,58 +109,6 @@ fn borrowed_pipeline_stops_at_the_first_failure() {
     assert_eq!(finish(output.try_collect::<Vec<_>>()), Err("two"));
     assert_eq!(calls.get(), 2);
     assert_eq!(finish(input.try_next()), Ok(Some(&3)));
-}
-
-#[test]
-fn nested_producers_suspend_at_each_yield_then_emit_one_final_error() {
-    let progress = Cell::new(0);
-    let input = stream(async |out| {
-        out.send(1).await;
-        progress.set(1);
-        out.send(2).await;
-    });
-    let mut output = pin!(try_stream(async |out| {
-        let mut input = pin!(input);
-        while let Some(n) = input.next().await {
-            out.send(n.to_string()).await;
-        }
-        Err("done")
-    }));
-    assert_eq!(finish(output.try_next()), Ok(Some("1".to_string())));
-    assert_eq!(progress.get(), 0);
-    assert_eq!(finish(output.try_next()), Ok(Some("2".to_string())));
-    assert_eq!(progress.get(), 1);
-    assert_eq!(finish(output.try_next()), Err("done"));
-    assert_eq!(finish(output.try_next()), Ok(None));
-}
-
-#[test]
-fn send_can_be_driven_by_a_nested_scheduler() {
-    let mut output = pin!(stream(async |out| {
-        let mut sends = iter([out.send("value")]).buffered(1);
-        sends.next().await.unwrap();
-    }));
-    assert_eq!(finish(output.next()), Some("value"));
-    assert_eq!(finish(output.next()), None);
-}
-
-#[test]
-fn cancelling_a_send_preserves_the_item_before_a_terminal_error() {
-    let output = try_stream(async |out| {
-        {
-            let mut send = pin!(out.send(7));
-            std::future::poll_fn(|cx| {
-                assert!(send.as_mut().poll(cx).is_pending());
-                Poll::Ready(())
-            })
-            .await;
-        }
-        Err("cancelled")
-    });
-    assert_eq!(
-        finish(output.collect::<Vec<_>>()),
-        [Ok(7), Err("cancelled")]
-    );
 }
 
 #[test]

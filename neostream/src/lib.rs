@@ -27,11 +27,6 @@ mod combinators;
 pub use self::combinators::StreamExt;
 pub use self::combinators::TryStreamExt;
 
-mod generator;
-pub use self::generator::Sender;
-pub use self::generator::stream;
-pub use self::generator::try_stream;
-
 mod sources;
 pub use self::sources::Iter;
 pub use self::sources::iter;

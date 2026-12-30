@@ -36,6 +36,14 @@ cargo x miri
 
 Use `cargo x lint --fix` to apply formatting, lint and license header fixes. Run `cargo x lint` again to verify the result. The [repository guidelines](AGENTS.md) cover code review and testing conventions.
 
+## Releasing neostream
+
+The [Release workflow](.github/workflows/release.yml) uses [Trusted Publishing](https://crates.io/docs/trusted-publishing). Configure the publisher for `fast/neostream`, workflow filename `release.yml` and GitHub environment `release`. Restrict the environment to tags matching `v*.*.*`.
+
+Merge the [package version](neostream/Cargo.toml) and [changelog](CHANGELOG.md) updates into `main`. Run the workflow manually for a dry run. Pull requests that change the workflow also run the package check.
+
+To publish, push a new signed tag `vX.Y.Z` on the reviewed commit. The workflow checks that the tag matches the package version and the commit belongs to `main`, then runs `cargo publish --dry-run`. Only a new release tag can start the publish job, which obtains a short-lived crates.io token.
+
 ## Benchmarks
 
 The [benchmark](benchmarks/benches/main.rs) compares `filter_map` followed by `collect` with a `while let` loop calling `next` on the same ordered stream. Each round processes 64 jobs with a concurrency limit of eight. One job in four yields once. The timed loop includes stream construction, polling, collection, validation and output destruction. The runtime is reused across rounds. This workload measures stream scheduling without file I/O.

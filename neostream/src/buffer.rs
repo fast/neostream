@@ -31,14 +31,15 @@ use crate::StreamExt;
 
 /// A refillable set of futures driven by the calling task.
 ///
-/// Pushes and wakes queue futures for polling in FIFO order. Repeated wakes
-/// before a future's next poll share one place in the queue. A pending future
-/// lets the next job run, so outputs can arrive out of order.
+/// A pull can yield a result before other futures have started. The number
+/// of futures polled per pull is unspecified. Keep pulling to drive the
+/// remaining futures. Use [`buffer_ordered`](StreamExt::buffer_ordered) or
+/// [`buffer_unordered`](StreamExt::buffer_unordered) to start all admitted
+/// futures before receiving the first output.
 ///
-/// Each pull stops at the first completion. Keep pulling to drive the remaining
-/// futures, including any that have not started yet. Use
-/// [`buffer_unordered`](StreamExt::buffer_unordered) to start a full window
-/// before receiving its first output.
+/// The current scheduler processes pushes and wakes in FIFO order and stops
+/// at the first completion. Repeated wakes before a future's next poll share
+/// one place in the queue. Outputs can arrive out of order.
 ///
 /// An empty set returns `None` and can be used again after [`push`](Self::push).
 /// Dropping the set drops all remaining futures.

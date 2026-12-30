@@ -22,6 +22,10 @@ where
 
 Each step handles one part of the type. `map(read)` produces futures. `buffer_ordered(4)` polls them and yields results. `try_collect()` collects the successful pages or returns the first error it sees.
 
+## Compatibility
+
+Use `neostream = "0.1"` in `Cargo.toml` to allow updates within the 0.1 series. Releases in this series preserve the public API and its documented guarantees for polling, delivery order, error handling, backpressure and cancellation.
+
 ## Naming and composition
 
 Choose an operation by the outermost type of the current item. `map` leaves the callback's return value intact. `filter_map` handles one `Option`, `flat_map` drains one `Stream`, and `buffer_ordered` or `buffer_unordered` drives a `Future`. This keeps the choice of concurrency independent of the transformation.
@@ -85,9 +89,11 @@ The first argument `n` limits occupied slots. The second argument `w` limits whe
 
 The buffer checks its current weight **before** admitting the next item. With `buffer_ordered_with_budget(3, 8)`, weights 6 and 4 can start together. Their combined weight of 10 blocks the next item until an output is delivered. This lets even a single oversized job make progress.
 
-Use `FutureSet` when the caller decides which jobs to add as work completes. `push` queues a future without starting it. Pushes and wakes share FIFO polling order. If you push B before A wakes, B gets a turn first. If B returns `Pending`, A can still finish first.
+Use `FutureSet` when the caller decides which jobs to add as work completes. `push` queues a future without starting it. `len` counts queued and running futures. An empty set yields `None` and can accept more work.
 
-Each pull stops at the first completion, so a consumer that needs only one result can skip work on later jobs. Keep pulling to drive the remaining futures. Choose `buffer_unordered(n)` when all admitted jobs should start before the first delivery. `len` counts queued and running futures. An empty set yields `None` and can accept more work.
+`FutureSet` leaves the number of futures polled per pull unspecified. A result can arrive before other jobs have started. Keep pulling to drive the remaining futures. Choose `buffer_ordered(n)` or `buffer_unordered(n)` when all admitted jobs should start before the first delivery.
+
+The current scheduler processes pushes and wakes in FIFO order and stops at the first completion. If you push B before A wakes, B gets a turn first. If B returns `Pending`, A can still finish first.
 
 ### When both the source and the future can fail
 

@@ -4,7 +4,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the source map, toolchain setup and b
 
 ## Rust
 
-- Keep the library dependency-free and compatible with the Rust version declared in the root [Cargo.toml](Cargo.toml). Keep executors and developer tools in private workspace packages.
+- Keep the library minimal (depending only on `futures-core` with default features disabled) and compatible with the Rust version declared in the root [Cargo.toml](Cargo.toml). Keep executors and developer tools in private workspace packages.
 - Import through the crate root and re-export public items next to their private module declarations. Use `use Trait as _` for traits imported only for method calls.
 - Document observable polling, ordering, error and cancellation behavior. Explain which pinned fields must stay in place and why each unsafe operation preserves that invariant.
 - Arrange for a pending operation to notify the latest caller. Wake tasks and drop replaced wakers outside locks.

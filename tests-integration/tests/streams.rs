@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use std::cell::Cell;
+use std::pin::Pin;
 use std::pin::pin;
 use std::task::Context;
 use std::task::Poll;
@@ -31,6 +32,31 @@ fn finish<F: Future>(future: F) -> F::Output {
         panic!("unexpected suspension");
     };
     output
+}
+
+#[test]
+fn futures_core_stream_interoperates_without_adapters() {
+    struct Source(Option<u8>);
+
+    impl futures_core::Stream for Source {
+        type Item = u8;
+
+        fn poll_next(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<u8>> {
+            Poll::Ready(self.0.take())
+        }
+    }
+
+    fn check_streams(
+        stream: impl futures_core::Stream<Item = u8>,
+        boxed: Pin<Box<dyn futures_core::Stream<Item = u8> + Send>>,
+    ) {
+        assert_eq!(stream.size_hint(), (1, Some(1)));
+        assert_eq!(boxed.size_hint(), (1, Some(1)));
+    }
+
+    let output = Source(Some(7)).map(Ok::<_, ()>).try_collect::<Vec<_>>();
+    assert_eq!(finish(output), Ok(vec![7]));
+    check_streams(once(1), once(2).boxed());
 }
 
 #[test]

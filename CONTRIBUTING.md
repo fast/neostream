@@ -6,7 +6,7 @@ Start with the [runnable examples](examples/README.md) to see how callers handle
 
 | Area                                          | What to look for                                                |
 | --------------------------------------------- | --------------------------------------------------------------- |
-| [Core](neostream/src/lib.rs)                  | The stream contract, pinned forwarding and type erasure         |
+| [Core](neostream/src/lib.rs)                  | `Stream` re-export, public exports and type erasure             |
 | [Sources](neostream/src/sources.rs)           | Streams from values, iterators, futures and polling functions   |
 | [Combinators](neostream/src/combinators.rs)   | Transformations, fallible pipelines and consumers               |
 | [Concurrency](neostream/src/buffer.rs)        | Admission, child wakeups and delivery of buffered results       |

@@ -14,7 +14,7 @@
 
 [package]
 name = "neostream"
-version = "0.1.0"
+version = "0.2.0"
 
 categories = ["asynchronous", "concurrency"]
 description = "Pull-based asynchronous streams with bounded concurrency"
@@ -30,6 +30,9 @@ rust-version.workspace = true
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[dependencies]
+futures-core = { workspace = true }
 
 [lints]
 workspace = true

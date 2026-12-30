@@ -1,6 +1,6 @@
 # neostream
 
-neostream is a pull-based asynchronous stream library for Rust 1.85 and later. It runs on the caller's executor and has no crate dependencies.
+neostream is a pull-based asynchronous stream library for Rust 1.85 and later. It runs on the caller's executor, re-exports `futures_core::Stream`, and depends only on `futures-core`.
 
 Read up to four pages concurrently, keep the requested order and stop at the first error delivered to the collector.
 
@@ -24,7 +24,7 @@ Each step handles one part of the type. `map(read)` produces futures. `buffer_or
 
 ## Compatibility
 
-Use `neostream = "0.1"` in `Cargo.toml` to allow updates within the 0.1 series. Releases in this series preserve the public API and its documented guarantees for polling, delivery order, error handling, backpressure and cancellation.
+Use `neostream = "0.2"` in `Cargo.toml` to allow updates within the 0.2 series. Releases in this series preserve the public API (including the `futures-core` 0.3 `Stream` re-export) and its documented guarantees for polling, delivery order, error handling, backpressure and cancellation.
 
 ## Naming and composition
 
@@ -111,9 +111,9 @@ Dropping a buffered stream drops its futures and undelivered outputs. If process
 
 ## Implementing a source
 
-Implement `Stream::poll_next` with a pinned mutable receiver and a task context. Before returning `Pending`, arrange to wake the latest caller when progress becomes possible. `size_hint` bounds the number of remaining items, including buffered outputs. Consumers stop at the first `None` unless the source explicitly supports resumption.
+`neostream::Stream` is a re-export of `futures_core::Stream`, so streams from crates that implement `futures_core::Stream` work directly with `StreamExt` and `TryStreamExt`. Implement `Stream::poll_next` with a pinned mutable receiver and a task context. Before returning `Pending`, arrange to wake the latest caller when progress becomes possible. `size_hint` bounds the number of remaining items, including buffered outputs. Consumers stop at the first `None` unless the source explicitly supports resumption.
 
-A stream can borrow data or stay on a single thread. If a stream is not `Unpin`, use `std::pin::pin!` before calling `next` or `try_next`. Use `boxed()` to erase a sendable stream's concrete type as `BoxedStream<'a, T>` while retaining its borrows.
+A stream can borrow data or stay on a single thread. If a stream is not `Unpin`, use `std::pin::pin!` before calling `next` or `try_next`. Use `boxed()` to erase a sendable stream's concrete type as `BoxedStream<'a, T>` (type-identical to `futures_core::stream::BoxStream<'a, T>`) while retaining its borrows.
 
 ## Examples
 

@@ -381,10 +381,17 @@ where
 
         // Drive the whole window even when its first child is immediately ready.
         tasks.begin_poll();
-        while let Some((index, output)) = tasks.next_ready() {
-            tasks.slots[index].state.output = Some(output);
-            if !window.ordered {
-                window.delivery.push_back(index);
+        while let Some(event) = tasks.ready.pop_front() {
+            let (index, wake) = match event {
+                Event::Push(index) => (index, None),
+                Event::Wake(signal) => (signal.index, Some(signal)),
+            };
+            let slot = &mut tasks.slots[index];
+            if let Poll::Ready(output) = slot.poll(wake) {
+                slot.state.output = Some(output);
+                if !window.ordered {
+                    window.delivery.push_back(index);
+                }
             }
         }
 

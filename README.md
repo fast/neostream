@@ -89,9 +89,11 @@ The first argument `n` limits occupied slots. The second argument `w` limits whe
 
 The buffer checks its current weight **before** admitting the next item. With `buffer_ordered_with_budget(3, 8)`, weights 6 and 4 can start together. Their combined weight of 10 blocks the next item until an output is delivered. This lets even a single oversized job make progress.
 
-Use `FutureSet` when the caller decides which jobs to add as work completes. `push` queues a future without starting it. Pushes and wakes share FIFO polling order. If you push B before A wakes, B gets a turn first. If B returns `Pending`, A can still finish first.
+Use `FutureSet` when the caller decides which jobs to add as work completes. `push` queues a future without starting it. `len` counts queued and running futures. An empty set yields `None` and can accept more work.
 
-Each pull stops at the first completion, so a consumer that needs only one result can skip work on later jobs. Keep pulling to drive the remaining futures. Choose `buffer_unordered(n)` when all admitted jobs should start before the first delivery. `len` counts queued and running futures. An empty set yields `None` and can accept more work.
+`FutureSet` leaves the number of futures polled per pull unspecified. A result can arrive before other jobs have started. Keep pulling to drive the remaining futures. Choose `buffer_ordered(n)` or `buffer_unordered(n)` when all admitted jobs should start before the first delivery.
+
+The current scheduler processes pushes and wakes in FIFO order and stops at the first completion. If you push B before A wakes, B gets a turn first. If B returns `Pending`, A can still finish first.
 
 ### When both the source and the future can fail
 

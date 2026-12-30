@@ -4,9 +4,9 @@
 
 ## v0.1.0
 
-### Breaking changes
+### Notable changes
 
-- `FutureSet` now polls pushes and wakes in FIFO order and returns on the first completion. In 0.0.1, each pull polled every new or notified future before yielding. Keep pulling to drive the remaining jobs. If every admitted job must start before the first output, use `buffer_unordered(n)` or `buffer_ordered(n)`.
+- `FutureSet` now processes pushes and wakes in FIFO order and returns on the first completion. This saves work when the consumer stops early. Some queued futures may still be waiting for their first poll. Use `buffer_ordered(n)` or `buffer_unordered(n)` to start all admitted jobs before the first output.
 
 ## v0.0.1 (2026-12-29)
 

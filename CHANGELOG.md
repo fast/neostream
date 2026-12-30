@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.2.0
+
+### Breaking changes
+
+- Re-export `futures_core::Stream` as `neostream::Stream` instead of defining a separate trait. Streams from the `futures` ecosystem now work directly with `StreamExt` and `TryStreamExt`, and `BoxedStream` is type-identical to `futures_core::stream::BoxStream`. Remove any duplicate `impl neostream::Stream` on types that already implement `futures_core::Stream`.
+- Add `futures-core` 0.3 (with default features disabled) as the library's sole dependency.
+
 ## v0.1.0
 
 ### Notable changes

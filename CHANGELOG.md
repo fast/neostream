@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-### Changed
+## v0.1.0
 
-- `FutureSet` polls pushes and wakes in FIFO order and returns the first completion without polling the remaining jobs. Use `buffer_unordered` to start a full window before receiving the first output.
+### Breaking changes
+
+- `FutureSet` now polls pushes and wakes in FIFO order and returns on the first completion. In 0.0.1, each pull polled every new or notified future before yielding. Keep pulling to drive the remaining jobs. If every admitted job must start before the first output, use `buffer_unordered(n)` or `buffer_ordered(n)`.
 
 ## v0.0.1 (2026-12-29)
 

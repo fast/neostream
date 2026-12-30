@@ -22,6 +22,10 @@ where
 
 Each step handles one part of the type. `map(read)` produces futures. `buffer_ordered(4)` polls them and yields results. `try_collect()` collects the successful pages or returns the first error it sees.
 
+## Compatibility
+
+Use `neostream = "0.1"` in `Cargo.toml` to allow updates within the 0.1 series. Releases in this series preserve the public API and its documented guarantees for polling, delivery order, error handling, backpressure and cancellation.
+
 ## Naming and composition
 
 Choose an operation by the outermost type of the current item. `map` leaves the callback's return value intact. `filter_map` handles one `Option`, `flat_map` drains one `Stream`, and `buffer_ordered` or `buffer_unordered` drives a `Future`. This keeps the choice of concurrency independent of the transformation.
